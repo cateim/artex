@@ -110,10 +110,12 @@ services:
       - ${ARTEX_DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
       - /srv/artex/data/tasks:/app/data/tasks
       - /srv/artex/data/egress-audit:/app/data/egress-audit
+      - /srv/artex/mcp-profiles.json:/etc/artex/mcp-profiles.json:ro
     environment:
       TZ: ${TZ:-America/Sao_Paulo}
       DOCKER_SOCK: /var/run/docker.sock
       ARTEX_RUNNER_TOKEN: ${ARTEX_RUNNER_TOKEN:?Please set ARTEX_RUNNER_TOKEN in .env}
+      ARTEX_MCP_PROFILES_FILE: ${ARTEX_MCP_PROFILES_FILE:-/etc/artex/mcp-profiles.json}
       ARTEX_WORKER_IMAGE: ${ARTEX_WORKER_IMAGE:-ghcr.io/baarai/artex-worker:${ARTEX_IMAGE_TAG:-latest}}
       ARTEX_EGRESS_PROXY_IMAGE: ${ARTEX_EGRESS_PROXY_IMAGE:-ghcr.io/baarai/artex-egress-proxy:${ARTEX_IMAGE_TAG:-latest}}
       ARTEX_WORKER_EXTRA_BINDS: ${ARTEX_WORKER_EXTRA_BINDS:-}
