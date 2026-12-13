@@ -44,10 +44,13 @@ services:
         condition: service_healthy
       artex-runner:
         condition: service_healthy
+      ghidra:
+        condition: service_healthy
     networks:
       - artex-net
       - runner-net
       - capture-net
+      - ghidra-internal
     environment:
       TZ: ${TZ:-America/Sao_Paulo}
       ARTEX_PG_HOST: postgres
@@ -68,11 +71,14 @@ services:
       ARTEX_SECRET_KEY: ${ARTEX_SECRET_KEY:-}
       ARTEX_TRUSTED_PROXIES: ${ARTEX_TRUSTED_PROXIES:-}
       ARTEX_UNTRUSTED_BOUNDARY: ${ARTEX_UNTRUSTED_BOUNDARY:-}
-      ARTEX_UPDATE_CHECK: ${ARTEX_UPDATE_CHECK:-}
+      ARTEX_UPDATE_CHECK: ${ARTEX_UPDATE_CHECK:-1}
       ARTEX_NOISE_PROFILE: ${ARTEX_NOISE_PROFILE:-}
       ARTEX_TARGET_USER_AGENT: ${ARTEX_TARGET_USER_AGENT:-}
-      ARTEX_SHARED_BROWSER: ${ARTEX_SHARED_BROWSER:-}
-      ARTEX_SHARED_BROWSER_LOCK_TIMEOUT: ${ARTEX_SHARED_BROWSER_LOCK_TIMEOUT:-}
+      ARTEX_SHARED_BROWSER: ${ARTEX_SHARED_BROWSER:-true}
+      ARTEX_SHARED_BROWSER_LOCK_TIMEOUT: ${ARTEX_SHARED_BROWSER_LOCK_TIMEOUT:-15m}
+      ARTEX_SANDBOX_INTERACTIVE_SHELL: ${ARTEX_SANDBOX_INTERACTIVE_SHELL:-1}
+      ARTEX_GHIDRA_URL: ${ARTEX_GHIDRA_URL:-http://ghidra:9090}
+      ARTEX_GHIDRA_API_KEY: ${ARTEX_GHIDRA_API_KEY:-}
       ARTEX_TASK_BUDGET_TOKENS: ${ARTEX_TASK_BUDGET_TOKENS:-}
       ARTEX_TASK_BUDGET_TURNS: ${ARTEX_TASK_BUDGET_TURNS:-}
       ARTEX_INTENT_BUDGET_TOKENS: ${ARTEX_INTENT_BUDGET_TOKENS:-}
@@ -120,8 +126,8 @@ services:
       ARTEX_TASK_NET_PREFIX: ${ARTEX_TASK_NET_PREFIX:-artex-task-}
       ARTEX_EGRESS_NET: ${ARTEX_EGRESS_NET:-egress-net}
       ARTEX_TASK_DNS: ${ARTEX_TASK_DNS:-}
-      ARTEX_WORKER_KVM: ${ARTEX_WORKER_KVM:-}
-      ARTEX_WORKER_KVM_GID: ${ARTEX_WORKER_KVM_GID:-}
+      ARTEX_WORKER_KVM: ${ARTEX_WORKER_KVM:-on}
+      ARTEX_WORKER_KVM_GID: ${ARTEX_WORKER_KVM_GID:-990}
       ARTEX_CAPTURE_UPSTREAM: ${ARTEX_CAPTURE_UPSTREAM-artex:8788}
       ARTEX_CAPTURE_NET: ${ARTEX_CAPTURE_NET:-capture-net}
     healthcheck:
@@ -129,6 +135,33 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    logging: *default-logging
+    restart: unless-stopped
+
+  # Ghidra static binary analysis sidecar (create /srv/artex/ghidra with chown 10001:10001).
+  ghidra:
+    image: biniamfd/ghidra-headless-rest:1.2.1@sha256:971591a3a8448d8ed969079b452306e806f36079c3ddd298f4a618d6e2f1442d
+    container_name: artex-ghidra
+    networks:
+      - ghidra-internal
+    volumes:
+      - /srv/artex/ghidra:/data/ghidra_projects
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=512m
+      - /var/tmp:rw,noexec,nosuid,size=128m
+      - /home/ghidra:rw,nosuid,size=128m,uid=10001,gid=10001,mode=0700
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    pids_limit: 256
+    mem_limit: 4g
+    cpus: 2.0
+    environment:
+      TZ: ${TZ:-America/Sao_Paulo}
+      MAX_CONCURRENT_ANALYSES: "1"
+      MAX_UPLOAD_SIZE: "536870912"
     logging: *default-logging
     restart: unless-stopped
 
@@ -154,4 +187,7 @@ networks:
   capture-net:
     name: ${ARTEX_CAPTURE_NET:-capture-net}
     driver: bridge
+    internal: true
+  ghidra-internal:
+    name: artex-ghidra-net
     internal: true
