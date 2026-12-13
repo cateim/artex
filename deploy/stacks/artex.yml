@@ -1,11 +1,10 @@
 # ARTEX stack for Portainer (Repository method on alienware).
-# Images come from ghcr.io/baarai/artex*:${ARTEX_IMAGE_TAG:-latest}.
-# Persistent data lives under /srv/artex/{data,keys,postgres} outside ~/Drive.
+# Uses locally built :local images from main (pull_policy: never), with
+# persistent data under /srv/artex/{data,keys,postgres,ghidra} outside ~/Drive.
 #
-# Per-task images (artex-worker and artex-egress-proxy) stay under profile
-# build-only: Portainer skips them on `up -d`, so pull them on the host when
-# updating ARTEX_IMAGE_TAG:
-#   docker compose -f deploy/stacks/artex.yml --profile build-only pull
+# Rebuild the 4 images from main before redeploying:
+#   docker compose -f docker-compose.yml build artex artex-runner
+#   docker compose -f docker-compose.yml --profile build-only build artex-worker artex-egress-proxy
 
 x-logging: &default-logging
   driver: json-file
@@ -35,8 +34,11 @@ services:
     restart: unless-stopped
 
   artex:
-    image: ghcr.io/baarai/artex:${ARTEX_IMAGE_TAG:-latest}
+    image: artex:local
+    pull_policy: never
     container_name: artex
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     security_opt:
       - "no-new-privileges:true"
     depends_on:
@@ -96,7 +98,8 @@ services:
     restart: unless-stopped
 
   artex-runner:
-    image: ghcr.io/baarai/artex-runner:${ARTEX_IMAGE_TAG:-latest}
+    image: artex-runner:local
+    pull_policy: never
     container_name: artex-runner
     security_opt:
       - "no-new-privileges:true"
@@ -116,8 +119,8 @@ services:
       DOCKER_SOCK: /var/run/docker.sock
       ARTEX_RUNNER_TOKEN: ${ARTEX_RUNNER_TOKEN:?Please set ARTEX_RUNNER_TOKEN in .env}
       ARTEX_MCP_PROFILES_FILE: ${ARTEX_MCP_PROFILES_FILE:-/etc/artex/mcp-profiles.json}
-      ARTEX_WORKER_IMAGE: ${ARTEX_WORKER_IMAGE:-ghcr.io/baarai/artex-worker:${ARTEX_IMAGE_TAG:-latest}}
-      ARTEX_EGRESS_PROXY_IMAGE: ${ARTEX_EGRESS_PROXY_IMAGE:-ghcr.io/baarai/artex-egress-proxy:${ARTEX_IMAGE_TAG:-latest}}
+      ARTEX_WORKER_IMAGE: ${ARTEX_WORKER_IMAGE:-artex-worker:local}
+      ARTEX_EGRESS_PROXY_IMAGE: ${ARTEX_EGRESS_PROXY_IMAGE:-artex-egress-proxy:local}
       ARTEX_WORKER_EXTRA_BINDS: ${ARTEX_WORKER_EXTRA_BINDS:-}
       ARTEX_WORKER_EXTRA_BIND_ROOTS: ${ARTEX_WORKER_EXTRA_BIND_ROOTS:-}
       ARTEX_WORKSPACE_ROOT: /app/data/tasks
@@ -167,13 +170,13 @@ services:
     logging: *default-logging
     restart: unless-stopped
 
-  # Pulled separately with --profile build-only pull; instantiated per task by artex-runner.
+  # Built from main with --profile build-only build; instantiated per task by artex-runner.
   artex-worker:
-    image: ghcr.io/baarai/artex-worker:${ARTEX_IMAGE_TAG:-latest}
+    image: artex-worker:local
     profiles: ["build-only"]
 
   artex-egress-proxy:
-    image: ghcr.io/baarai/artex-egress-proxy:${ARTEX_IMAGE_TAG:-latest}
+    image: artex-egress-proxy:local
     profiles: ["build-only"]
 
 networks:
